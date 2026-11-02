@@ -1,11 +1,8 @@
-version: '3.8'
 services:
   app:
     build: .
     container_name: streamflow
     restart: unless-stopped
-    ports:
-      - "7575:7575"
     env_file:
       - .env
     volumes:
@@ -15,3 +12,15 @@ services:
     environment:
       - NODE_ENV=production
       - TZ=Asia/Jakarta
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.streamflow.rule=Host(`stream.altertech.id`)"
+      - "traefik.http.routers.streamflow.entrypoints=websecure"
+      - "traefik.http.routers.streamflow.tls.certresolver=letsencrypt"
+      - "traefik.http.services.streamflow.loadbalancer.server.port=7575"
+    networks:
+      - traefik-public
+
+networks:
+  traefik-public:
+    external: true
