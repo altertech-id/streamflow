@@ -1637,6 +1637,10 @@
         if (enableSchedule) {
           const scheduleStart = document.getElementById('ytScheduleStart').value;
           const scheduleEnd = document.getElementById('ytScheduleEnd').value;
+          if (scheduleStart && scheduleEnd && new Date(scheduleEnd) <= new Date(scheduleStart)) {
+            showToast('error', 'End time must be after start time.');
+            return;
+          }
           if (scheduleStart) ytFormData.scheduleStartTime = scheduleStart;
           if (scheduleEnd) ytFormData.scheduleEndTime = scheduleEnd;
         }
@@ -3692,6 +3696,12 @@
             if (enableSchedule) {
               ytFormDataObj.scheduleStartTime = document.getElementById('editYtScheduleStart').value;
               ytFormDataObj.scheduleEndTime = document.getElementById('editYtScheduleEnd').value;
+              if (ytFormDataObj.scheduleStartTime && ytFormDataObj.scheduleEndTime) {
+                if (new Date(ytFormDataObj.scheduleEndTime) <= new Date(ytFormDataObj.scheduleStartTime)) {
+                  showToast('error', 'End time must be after start time.');
+                  return;
+                }
+              }
             } else {
               ytFormDataObj.scheduleStartTime = '';
               ytFormDataObj.scheduleEndTime = '';

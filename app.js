@@ -3375,12 +3375,13 @@ app.post('/api/streams/youtube', isAuthenticated, uploadThumbnail.single('thumbn
       youtube_monetization: ytMonetization === 'true' || ytMonetization === true
     };
     
+    let parsedScheduleStartDate = null;
     if (scheduleStartTime) {
       const [datePart, timePart] = scheduleStartTime.split('T');
       const [year, month, day] = datePart.split('-').map(Number);
       const [hours, minutes] = timePart.split(':').map(Number);
-      const scheduleDate = new Date(year, month - 1, day, hours, minutes);
-      streamData.schedule_time = scheduleDate.toISOString();
+      parsedScheduleStartDate = new Date(year, month - 1, day, hours, minutes);
+      streamData.schedule_time = parsedScheduleStartDate.toISOString();
       streamData.status = 'scheduled';
     } else {
       streamData.status = 'offline';
@@ -3391,6 +3392,12 @@ app.post('/api/streams/youtube', isAuthenticated, uploadThumbnail.single('thumbn
       const [year, month, day] = datePart.split('-').map(Number);
       const [hours, minutes] = timePart.split(':').map(Number);
       const endDate = new Date(year, month - 1, day, hours, minutes);
+      if (parsedScheduleStartDate && endDate <= parsedScheduleStartDate) {
+        return res.status(400).json({
+          success: false,
+          error: 'End time must be after start time'
+        });
+      }
       streamData.end_time = endDate.toISOString();
     }
     
@@ -3500,6 +3507,12 @@ app.put('/api/streams/:id', isAuthenticated, uploadThumbnail.single('thumbnail')
         
         if (req.body.scheduleEndTime) {
           const scheduleEndDate = parseScheduleDateTime(req.body.scheduleEndTime);
+          if (scheduleEndDate <= scheduleStartDate) {
+            return res.status(400).json({
+              success: false,
+              error: 'End time must be after start time'
+            });
+          }
           updateData.end_time = scheduleEndDate.toISOString();
         } else if ('scheduleEndTime' in req.body && !req.body.scheduleEndTime) {
           updateData.end_time = null;
