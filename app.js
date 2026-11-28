@@ -3506,6 +3506,9 @@ app.put('/api/streams/:id', isAuthenticated, uploadThumbnail.single('thumbnail')
         }
       } else if ('scheduleStartTime' in req.body && !req.body.scheduleStartTime) {
         updateData.schedule_time = null;
+        if (stream.status === 'scheduled') {
+          updateData.status = 'offline';
+        }
         if ('scheduleEndTime' in req.body && !req.body.scheduleEndTime) {
           updateData.end_time = null;
         } else if (req.body.scheduleEndTime) {
