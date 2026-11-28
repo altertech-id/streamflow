@@ -382,148 +382,12 @@ app.get('/logout', (req, res) => {
   res.redirect('/login');
 });
 
-app.get('/signup', async (req, res) => {
-  if (req.session.userId) {
-    return res.redirect('/dashboard');
-  }
-  try {
-    const usersExist = await checkIfUsersExist();
-    if (!usersExist) {
-      return res.redirect('/setup-account');
-    }
-    
-    const AppSettings = require('./models/AppSettings');
-    const recaptchaSettings = await AppSettings.getRecaptchaSettings();
-    
-    res.render('signup', {
-      title: 'Sign Up',
-      error: null,
-      success: null,
-      recaptchaSiteKey: recaptchaSettings.hasKeys && recaptchaSettings.enabled ? recaptchaSettings.siteKey : null
-    });
-  } catch (error) {
-    console.error('Error loading signup page:', error);
-    res.render('signup', {
-      title: 'Sign Up',
-      error: 'System error. Please try again.',
-      success: null,
-      recaptchaSiteKey: null
-    });
-  }
+app.get('/signup', (req, res) => {
+  return res.redirect('/login');
 });
 
-app.post('/signup', upload.single('avatar'), async (req, res) => {
-  const { username, password, confirmPassword, user_role, status } = req.body;
-  const recaptchaResponse = req.body['g-recaptcha-response'];
-  
-  try {
-    const AppSettings = require('./models/AppSettings');
-    const recaptchaSettings = await AppSettings.getRecaptchaSettings();
-    
-    if (recaptchaSettings.hasKeys && recaptchaSettings.enabled) {
-      if (!recaptchaResponse) {
-        return res.render('signup', {
-          title: 'Sign Up',
-          error: 'Please complete the reCAPTCHA verification',
-          success: null,
-          recaptchaSiteKey: recaptchaSettings.siteKey
-        });
-      }
-      
-      const { decrypt } = require('./utils/encryption');
-      const secretKey = decrypt(recaptchaSettings.secretKey);
-      
-      const axios = require('axios');
-      const verifyResponse = await axios.post(
-        'https://www.google.com/recaptcha/api/siteverify',
-        `secret=${encodeURIComponent(secretKey)}&response=${encodeURIComponent(recaptchaResponse)}`,
-        { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }
-      );
-      
-      if (!verifyResponse.data.success) {
-        return res.render('signup', {
-          title: 'Sign Up',
-          error: 'reCAPTCHA verification failed. Please try again.',
-          success: null,
-          recaptchaSiteKey: recaptchaSettings.siteKey
-        });
-      }
-    }
-    
-    if (!username || !password) {
-      return res.render('signup', {
-        title: 'Sign Up',
-        error: 'Username and password are required',
-        success: null,
-        recaptchaSiteKey: recaptchaSettings.hasKeys && recaptchaSettings.enabled ? recaptchaSettings.siteKey : null
-      });
-    }
-
-    if (password !== confirmPassword) {
-      return res.render('signup', {
-        title: 'Sign Up',
-        error: 'Passwords do not match',
-        success: null,
-        recaptchaSiteKey: recaptchaSettings.hasKeys && recaptchaSettings.enabled ? recaptchaSettings.siteKey : null
-      });
-    }
-
-    if (password.length < 6) {
-      return res.render('signup', {
-        title: 'Sign Up',
-        error: 'Password must be at least 6 characters long',
-        success: null,
-        recaptchaSiteKey: recaptchaSettings.hasKeys && recaptchaSettings.enabled ? recaptchaSettings.siteKey : null
-      });
-    }
-
-    const existingUser = await User.findByUsername(username);
-    if (existingUser) {
-      return res.render('signup', {
-        title: 'Sign Up',
-        error: 'Username already exists',
-        success: null,
-        recaptchaSiteKey: recaptchaSettings.hasKeys && recaptchaSettings.enabled ? recaptchaSettings.siteKey : null
-      });
-    }
-
-    let avatarPath = null;
-    if (req.file) {
-      avatarPath = `/uploads/avatars/${req.file.filename}`;
-    }
-
-    const newUser = await User.create({
-      username,
-      password,
-      avatar_path: avatarPath,
-      user_role: user_role || 'member',
-      status: status || 'inactive'
-    });
-
-    if (newUser) {
-      return res.render('signup', {
-        title: 'Sign Up',
-        error: null,
-        success: 'Account created successfully! Please wait for admin approval to activate your account.',
-        recaptchaSiteKey: recaptchaSettings.hasKeys && recaptchaSettings.enabled ? recaptchaSettings.siteKey : null
-      });
-    } else {
-      return res.render('signup', {
-        title: 'Sign Up',
-        error: 'Failed to create account. Please try again.',
-        success: null,
-        recaptchaSiteKey: recaptchaSettings.hasKeys && recaptchaSettings.enabled ? recaptchaSettings.siteKey : null
-      });
-    }
-  } catch (error) {
-    console.error('Signup error:', error);
-    return res.render('signup', {
-      title: 'Sign Up',
-      error: 'An error occurred during registration. Please try again.',
-      success: null,
-      recaptchaSiteKey: null
-    });
-  }
+app.post('/signup', (req, res) => {
+  return res.status(403).json({ error: 'Public registration is disabled' });
 });
 
 app.get('/setup-account', async (req, res) => {
@@ -4282,19 +4146,6 @@ app.put('/api/playlists/:id/videos/reorder', isAuthenticated, [
   } catch (error) {
     console.error('Error reordering videos:', error);
     res.status(500).json({ success: false, error: 'Failed to reorder videos' });
-  }
-});
-
-app.get('/api/donators', async (req, res) => {
-  try {
-    const axios = require('axios');
-    const response = await axios.get('https://donate.youtube101.id/api/donators', {
-      params: { limit: 20 }
-    });
-    res.json(response.data);
-  } catch (error) {
-    console.error('Error fetching donators:', error.message);
-    res.json([]);
   }
 });
 
