@@ -111,6 +111,12 @@ function formatDuration(seconds) {
       </select>
     </div>
     <div class="flex items-center gap-2">
+      <button id="toggleSelectModeBtn" type="button" onclick="toggleBulkSelectMode()"
+        class="px-3 h-10 flex items-center gap-1.5 bg-dark-700 border border-gray-600 hover:bg-dark-600 text-gray-200 hover:text-white rounded-lg text-sm transition-colors"
+        title="Select multiple files">
+        <i class="ti ti-checks text-base"></i>
+        <span class="hidden sm:inline">Select</span>
+      </button>
       <% if (!currentFolder) { %>
       <button onclick="openCreateFolderDialog()" class="w-10 h-10 flex items-center justify-center bg-dark-700 border border-gray-600 hover:bg-dark-600 text-white rounded-lg transition-colors" title="Create folder" aria-label="Create folder">
         <i class="ti ti-folder-plus text-lg"></i>
@@ -124,6 +130,29 @@ function formatDuration(seconds) {
           <i class="ti ti-list"></i>
         </button>
       </div>
+    </div>
+  </div>
+
+  <div id="bulkActionBar" class="hidden flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-dark-700/90 border-b border-gray-700">
+    <div class="flex items-center gap-3">
+      <span id="bulkSelectedCount" class="text-sm font-medium text-white">0 selected</span>
+      <button type="button" onclick="selectAllFilteredMedia()" class="text-xs px-2.5 py-1 rounded bg-dark-800 hover:bg-dark-600 text-gray-200 border border-gray-600 transition-colors">
+        Select All
+      </button>
+      <button type="button" onclick="clearBulkSelection()" class="text-xs px-2.5 py-1 rounded bg-dark-800 hover:bg-dark-600 text-gray-300 border border-gray-600 transition-colors">
+        Clear
+      </button>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="bulkDeleteBtn" type="button" onclick="confirmBulkDelete()" disabled
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors">
+        <i class="ti ti-trash text-sm"></i>
+        <span>Delete Selected</span>
+      </button>
+      <button type="button" onclick="toggleBulkSelectMode(false)"
+        class="px-2.5 py-1.5 rounded-lg text-xs text-gray-400 hover:text-white hover:bg-dark-600 transition-colors">
+        Done
+      </button>
     </div>
   </div>
 
@@ -180,6 +209,9 @@ function formatDuration(seconds) {
           <span class="absolute bottom-2 right-2 bg-black/70 text-white text-xs px-1.5 py-0.5 rounded">
             <%= formatDuration(video.duration) %>
           </span>
+          <label class="bulk-select-wrap hidden absolute top-2 right-2 z-10 cursor-pointer" onclick="event.stopPropagation();">
+            <input type="checkbox" class="bulk-select-checkbox w-4 h-4 rounded border-gray-400 text-primary focus:ring-primary cursor-pointer" data-video-id="<%= video.id %>" onchange="handleMediaCheckboxChange(this)">
+          </label>
           <% if (isAudio) { %>
           <span class="absolute top-2 left-2 bg-primary/80 text-white text-xs px-1.5 py-0.5 rounded">
             <i class="ti ti-music text-xs mr-1"></i>Audio
@@ -260,6 +292,9 @@ function formatDuration(seconds) {
               onclick="playMedia('<%= video.id %>', '<%= video.title %>', '<%= mediaType %>')">
               <td class="px-4 py-3">
                 <div class="flex items-center gap-3">
+                  <label class="bulk-select-wrap hidden flex-shrink-0 cursor-pointer" onclick="event.stopPropagation();">
+                    <input type="checkbox" class="bulk-select-checkbox w-4 h-4 rounded border-gray-400 text-primary focus:ring-primary cursor-pointer" data-video-id="<%= video.id %>" onchange="handleMediaCheckboxChange(this)">
+                  </label>
                   <div class="w-12 h-8 rounded overflow-hidden bg-[#181818] flex-shrink-0 relative flex items-center justify-center">
                     <% if (isAudio) { %>
                     <i class="ti ti-music text-primary"></i>
@@ -1472,6 +1507,9 @@ document.addEventListener('DOMContentLoaded', function() {
             </div>
           </div>
           <span class="absolute bottom-2 right-2 bg-black/70 text-white text-xs px-1.5 py-0.5 rounded">${formatDuration(video.duration)}</span>
+          <label class="bulk-select-wrap hidden absolute top-2 right-2 z-10 cursor-pointer" onclick="event.stopPropagation();">
+            <input type="checkbox" class="bulk-select-checkbox w-4 h-4 rounded border-gray-400 text-primary focus:ring-primary cursor-pointer" data-video-id="${escapeHtml(video.id)}" onchange="handleMediaCheckboxChange(this)">
+          </label>
           ${isAudio ? `<span class="absolute top-2 left-2 bg-primary/80 text-white text-xs px-1.5 py-0.5 rounded"><i class="ti ti-music text-xs mr-1"></i>Audio</span>` : ''}
         </div>
         <div class="p-3">
@@ -1534,6 +1572,9 @@ document.addEventListener('DOMContentLoaded', function() {
         data-media-type="${mediaType}" data-media-title="${title}" draggable="true">
         <td class="px-4 py-3">
           <div class="flex items-center gap-3">
+            <label class="bulk-select-wrap hidden flex-shrink-0 cursor-pointer" onclick="event.stopPropagation();">
+              <input type="checkbox" class="bulk-select-checkbox w-4 h-4 rounded border-gray-400 text-primary focus:ring-primary cursor-pointer" data-video-id="${escapeHtml(video.id)}" onchange="handleMediaCheckboxChange(this)">
+            </label>
             <div class="w-12 h-8 rounded overflow-hidden bg-[#181818] flex-shrink-0 relative flex items-center justify-center">
               ${isAudio ? `<i class="ti ti-music text-primary"></i>` : `<img src="${thumbnail}" alt="" class="w-full h-full object-cover">`}
             </div>
@@ -1560,9 +1601,21 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function bindGalleryItemInteractions() {
-    document.querySelectorAll('.gallery-playable').forEach(item => {
-      item.onclick = () => playMedia(item.dataset.id, item.dataset.mediaTitle, item.dataset.mediaType);
+    document.querySelectorAll('.file-item, .file-item-row, .gallery-playable').forEach(item => {
+      const id = item.dataset.id;
+      const title = item.dataset.mediaTitle || item.dataset.title || '';
+      const type = item.dataset.mediaType || item.dataset.type || 'video';
+      item.onclick = (event) => {
+        if (window.gallerySelectMode) {
+          event.preventDefault();
+          event.stopPropagation();
+          window.toggleMediaSelection(id);
+          return;
+        }
+        playMedia(id, title, type);
+      };
     });
+    window.applyBulkSelectionUI?.();
 
     document.querySelectorAll('.gallery-folder-link').forEach(item => {
       item.onclick = () => { window.location.href = `/gallery?folder=${encodeURIComponent(item.dataset.folderId)}`; };
@@ -1863,6 +1916,137 @@ document.addEventListener('DOMContentLoaded', function() {
     } catch (error) {
       console.error('Error refreshing gallery:', error);
       showToast('error', error.message || 'Failed to refresh gallery');
+    }
+  };
+
+  window.gallerySelectMode = false;
+  window.selectedMediaIds = new Set();
+
+  window.applyBulkSelectionUI = function () {
+    const bar = document.getElementById('bulkActionBar');
+    const toggleBtn = document.getElementById('toggleSelectModeBtn');
+    const countEl = document.getElementById('bulkSelectedCount');
+    const deleteBtn = document.getElementById('bulkDeleteBtn');
+    const active = Boolean(window.gallerySelectMode);
+    const count = window.selectedMediaIds.size;
+
+    if (bar) {
+      bar.classList.toggle('hidden', !active);
+      bar.classList.toggle('flex', active);
+    }
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('bg-primary', active);
+      toggleBtn.classList.toggle('border-primary', active);
+      toggleBtn.classList.toggle('bg-dark-700', !active);
+      toggleBtn.classList.toggle('border-gray-600', !active);
+    }
+    if (countEl) countEl.textContent = `${count} selected`;
+    if (deleteBtn) deleteBtn.disabled = count === 0;
+
+    document.querySelectorAll('.bulk-select-wrap').forEach(el => {
+      el.classList.toggle('hidden', !active);
+    });
+    document.querySelectorAll('.bulk-select-checkbox').forEach(cb => {
+      const checked = window.selectedMediaIds.has(cb.dataset.videoId);
+      cb.checked = checked;
+      const card = cb.closest('.file-item, .file-item-row');
+      if (card) {
+        card.classList.toggle('ring-2', active && checked);
+        card.classList.toggle('ring-primary', active && checked);
+      }
+    });
+  };
+
+  window.toggleBulkSelectMode = function (forceState) {
+    window.gallerySelectMode = typeof forceState === 'boolean' ? forceState : !window.gallerySelectMode;
+    if (!window.gallerySelectMode) {
+      window.selectedMediaIds.clear();
+    }
+    window.applyBulkSelectionUI();
+  };
+
+  window.toggleMediaSelection = function (videoId) {
+    if (!videoId) return;
+    if (window.selectedMediaIds.has(videoId)) {
+      window.selectedMediaIds.delete(videoId);
+    } else {
+      window.selectedMediaIds.add(videoId);
+    }
+    window.applyBulkSelectionUI();
+  };
+
+  window.handleMediaCheckboxChange = function (checkbox) {
+    const id = checkbox.dataset.videoId;
+    if (checkbox.checked) {
+      window.selectedMediaIds.add(id);
+    } else {
+      window.selectedMediaIds.delete(id);
+    }
+    window.applyBulkSelectionUI();
+  };
+
+  window.selectAllFilteredMedia = function () {
+    const query = (document.getElementById('searchInput')?.value || '').toLowerCase().trim();
+    const typeVal = document.getElementById('typeFilter')?.value || 'all';
+    document.querySelectorAll('#gridView .file-item').forEach(item => {
+      const title = (item.dataset.title || '').toLowerCase();
+      const type = item.dataset.type || 'video';
+      const matchesSearch = !query || title.includes(query);
+      const matchesType = typeVal === 'all' || type === typeVal;
+      if (matchesSearch && matchesType && item.dataset.id) {
+        window.selectedMediaIds.add(item.dataset.id);
+      }
+    });
+    window.applyBulkSelectionUI();
+  };
+
+  window.clearBulkSelection = function () {
+    window.selectedMediaIds.clear();
+    window.applyBulkSelectionUI();
+  };
+
+  window.confirmBulkDelete = async function () {
+    const ids = Array.from(window.selectedMediaIds);
+    if (ids.length === 0) return;
+    const result = await createModalDialog({
+      type: 'danger',
+      icon: 'ti-trash',
+      title: `Delete ${ids.length} File${ids.length === 1 ? '' : 's'}`,
+      message: `Are you sure you want to permanently delete ${ids.length} selected file${ids.length === 1 ? '' : 's'}? This action cannot be undone.`,
+      confirmText: `Delete (${ids.length})`,
+      confirmClass: 'bg-red-500 hover:bg-red-600'
+    });
+    if (!result.confirmed) return;
+
+    const deleteBtn = document.getElementById('bulkDeleteBtn');
+    const prevHtml = deleteBtn ? deleteBtn.innerHTML : '';
+    if (deleteBtn) {
+      deleteBtn.disabled = true;
+      deleteBtn.innerHTML = '<i class="ti ti-loader animate-spin text-sm"></i><span>Deleting...</span>';
+    }
+    try {
+      const response = await fetch('/api/videos/bulk-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids })
+      });
+      const data = await response.json();
+      if (data.success) {
+        showToast('success', data.message || `Deleted ${data.deletedCount} file(s)`);
+        window.selectedMediaIds.clear();
+        window.gallerySelectMode = false;
+        await window.refreshGalleryData?.();
+        window.applyBulkSelectionUI();
+      } else {
+        showToast('error', data.error || 'Failed to delete selected files');
+        window.applyBulkSelectionUI();
+      }
+    } catch (error) {
+      console.error('Bulk delete error:', error);
+      showToast('error', 'An error occurred while deleting selected files');
+      window.applyBulkSelectionUI();
+    } finally {
+      if (deleteBtn) deleteBtn.innerHTML = prevHtml;
     }
   };
 

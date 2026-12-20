@@ -2014,6 +2014,61 @@ app.delete('/api/videos/chunk/:uploadId', isAuthenticated, async (req, res) => {
     res.status(500).json({ success: false, error: 'Failed to cleanup upload' });
   }
 });
+app.post('/api/videos/bulk-delete', isAuthenticated, async (req, res) => {
+  try {
+    const rawIds = Array.isArray(req.body.ids) ? req.body.ids : [];
+    const uniqueIds = [...new Set(rawIds.filter(id => typeof id === 'string' && id.trim()))];
+    if (uniqueIds.length === 0) {
+      return res.status(400).json({ success: false, error: 'No files selected' });
+    }
+
+    const ownedVideos = [];
+    for (const id of uniqueIds) {
+      const video = await Video.findById(id);
+      if (video && video.user_id === req.session.userId) {
+        ownedVideos.push(video);
+      }
+    }
+
+    if (ownedVideos.length === 0) {
+      return res.status(404).json({ success: false, error: 'No matching files found' });
+    }
+
+    const conflicts = await findLiveStreamConflictsForVideos(
+      req.session.userId,
+      ownedVideos.map(v => v.id)
+    );
+    const blockedIds = new Set(conflicts.map(c => c.videoId));
+
+    let deletedCount = 0;
+    for (const video of ownedVideos) {
+      if (blockedIds.has(video.id)) continue;
+      await Video.delete(video.id);
+      deletedCount++;
+    }
+
+    const skippedCount = ownedVideos.length - deletedCount;
+    if (deletedCount === 0 && skippedCount > 0) {
+      return res.status(409).json({
+        success: false,
+        error: 'Selected files are currently in use by an active live stream and cannot be deleted.'
+      });
+    }
+
+    res.json({
+      success: true,
+      deletedCount,
+      skippedCount,
+      message: skippedCount > 0
+        ? `Deleted ${deletedCount} file(s). Skipped ${skippedCount} file(s) currently used by live streams.`
+        : `Successfully deleted ${deletedCount} file(s).`
+    });
+  } catch (error) {
+    console.error('Error bulk deleting videos:', error);
+    res.status(500).json({ success: false, error: 'Failed to delete selected files' });
+  }
+});
+
 app.delete('/api/videos/:id', isAuthenticated, async (req, res) => {
   try {
     const videoId = req.params.id;
